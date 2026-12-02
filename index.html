@@ -16,7 +16,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:0;backgro
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .app{max-width:1120px;margin:auto;display:grid;grid-template-columns:230px minmax(0,620px) 270px;min-height:100vh}
 .side{border-right:1px solid var(--line);padding:22px 16px;position:sticky;top:0;height:100vh;overflow:auto}
-.logo{font-size:23px;font-weight:900;letter-spacing:-1.2px;cursor:pointer;line-height:1.05;margin:4px 10px 24px}
+.logo{font-family:var(--logo-font,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);font-size:23px;font-weight:900;letter-spacing:-1.2px;cursor:pointer;line-height:1.05;margin:4px 10px 24px}
 .logo span{color:var(--blue)}.logo small{display:block;font-size:9px;letter-spacing:2.2px;color:#92959b;font-weight:650;margin-top:5px}
 .nav-i{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:26px;text-align:left;font-size:15px;margin:2px 0}
 .nav-i:hover,.nav-i.on{background:var(--tint);color:var(--blue);font-weight:700}
@@ -203,6 +203,7 @@ input,textarea,select{color:var(--text)}
 .vw{color:var(--muted)}
 .seg.thm{margin:6px 0 4px}.seg.thm button[aria-pressed=true]{background:var(--blue);color:#fff}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Orbitron:wght@600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap">
 </head>
 <body>
 <div class="app">
@@ -216,7 +217,7 @@ input,textarea,select{color:var(--text)}
 </main>
 <aside class="right">
   <input class="search" id="q" placeholder="게시글 검색" aria-label="게시글 검색">
-  <div class="widget"><h3>서비스 안내</h3><div class="notice">스텔라통신서비스는 팬이 만드는 비공식 팬 커뮤니티 프로토타입입니다. 작성한 글은 지금은 이 브라우저에만 저장돼요.</div></div>
+  <div class="widget"><h3>서비스 안내</h3><div class="notice">스텔라통신서비스는 팬이 만드는 비공식 팬 커뮤니티 프로토타입입니다. 게시글과 댓글은 Supabase에 저장돼요.</div></div>
 </aside>
 </div>
 <button class="fab" data-a="compose" aria-label="글쓰기">＋</button>
@@ -295,7 +296,7 @@ function toggleLike(key,obj){
  const isComment=String(key).startsWith('c'),parts=String(key).split('.');
  const postId=isComment?Number(parts[0].slice(1)):Number(String(key).slice(1)),commentId=isComment?Number(parts[1]):0;
  if(!window.StellaLinkBackend){toast('서버 연결을 준비하는 중이에요.');return}
- window.StellaLinkBackend.toggleLike(postId,commentId).then(async ok=>{
+ window.StellaLinkBackend.toggleLike(postId,commentId,obj&&obj._dbid?obj._dbid:null).then(async ok=>{
   if(!ok){toast('좋아요 저장에 실패했어요. 잠시 후 다시 시도해 주세요.');return}
   await window.StellaLinkBackend.load();
  });
@@ -421,7 +422,9 @@ function drawView(){
   v.innerHTML='<div class="head"><h2>알림</h2><p>'+(unread()?'확인하지 않은 새 알림이 있어요':'모든 알림을 확인했어요')+'</p></div>'+(L.length?'<div class="nact"><button data-a="nread">모두 읽음</button><button data-a="nclear">전체 삭제</button></div>'+L.map(n=>'<article class="card nf'+(n.read?'':' un')+'" data-a="nopen" data-id="'+n.id+'"><div class="cb"><div class="meta"><span class="tag">'+(tg[n.type]||'알림')+'</span><span>'+esc(n.time)+'</span></div><div class="txt">'+esc(n.text)+'</div></div></article>').join(''):'<div class="empty">알림이 없어요.</div>');
  }else if(S.page==='settings'){
   const tog=(k,l)=>'<div class="row"><span>'+l+'</span><button class="sw '+(sets[k]!==false?'on':'')+'" data-a="ntog" data-k="'+k+'" role="switch" aria-checked="'+(sets[k]!==false)+'" aria-label="'+l+'"></button></div>';
-  v.innerHTML='<div class="head"><h2>설정</h2></div><div class="mybox"><h3>프로필</h3><div class="pk-sel">닉네임, 프로필 사진, 배너는 프로필 수정에서 바꿀 수 있어요.</div><button class="primary" data-a="pe">프로필 수정</button></div><div class="mybox"><h3>화면 모드</h3><div class="seg thm">'+[['auto','시스템'],['light','라이트'],['dark','다크']].map(t=>'<button data-a="theme" data-v="'+t[0]+'" aria-pressed="'+(themePref()===t[0])+'">'+t[1]+'</button>').join('')+'</div></div><div class="mybox"><h3>알림</h3>'+tog('comment','내 글에 댓글이 달리면')+tog('notice','공지·소식')+'<div class="pk-sel">다른 사람의 댓글 알림은 서버를 연결한 뒤부터 받을 수 있어요.</div><button class="primary" data-a="ntest">테스트 알림 보내기</button> <button class="pbtn2" data-a="ntestc">내 글에 댓글 달린 알림 테스트</button> <button class="pbtn2" data-a="ntestr">내 댓글에 답글 달린 알림 테스트</button></div><div class="mybox"><h3>내 데이터</h3><div class="pk-sel">글과 댓글은 이 브라우저에만 저장돼 있어요.</div><button class="danger" data-a="wipe">글·댓글 모두 삭제</button></div><div class="mybox"><h3>서비스 안내</h3><div class="pk-sel">스텔라통신서비스는 팬이 만드는 비공식 팬 커뮤니티 프로토타입이에요.</div></div>';
+  const ai=window.StellaLinkBackend&&window.StellaLinkBackend.accountInfo?window.StellaLinkBackend.accountInfo():{email:'',anonymous:true};
+  v.innerHTML='<div class="head"><h2>설정</h2></div><div class="mybox"><h3>계정 로그인</h3><div class="pk-sel">'+(ai.anonymous?'현재 익명으로 이용 중이에요. 이메일 계정으로 로그인하거나 회원가입할 수 있어요.':'로그인됨: '+esc(ai.email||''))+'</div><input id="auth-email" type="email" autocomplete="email" placeholder="이메일 주소"><input id="auth-password" type="password" autocomplete="current-password" placeholder="비밀번호 (8자 이상)"><div class="pe-btns"><button class="primary" data-a="authlogin">로그인</button><button class="pbtn2" data-a="authsignup">회원가입</button><button class="pbtn2" data-a="authlogout">로그아웃</button></div><div class="ferr" id="auth-err" role="status"></div></div><div class="mybox"><h3>프로필</h3><div class="pk-sel">닉네임, 프로필 사진, 배너는 프로필 수정에서 바꿀 수 있어요. 닉네임은 중복될 수 없어요.</div><button class="primary" data-a="pe">프로필 수정</button></div><div class="mybox"><h3>로고 글꼴</h3><div class="pk-sel">STELLALINK 글자에만 적용돼요. 로고 색상과 배치는 그대로 유지됩니다.</div><select id="font-choice" aria-label="로고 글꼴 선택" onchange="window.StellaLinkSetFont&&window.StellaLinkSetFont(this.value)"><option value="system">기본</option><option value="space">Space Grotesk</option><option value="montserrat">Montserrat</option><option value="orbitron">Orbitron</option></select></div><div class="mybox"><h3>화면 모드</h3><div class="seg thm">'+[['auto','시스템'],['light','라이트'],['dark','다크']].map(t=>'<button data-a="theme" data-v="'+t[0]+'" aria-pressed="'+(themePref()===t[0])+'">'+t[1]+'</button>').join('')+'</div></div><div class="mybox"><h3>알림</h3>'+tog('comment','내 글에 댓글이 달리면')+tog('notice','공지·소식')+'<button class="primary" data-a="ntest">테스트 알림 보내기</button></div><div class="mybox"><h3>내 데이터</h3><div class="pk-sel">게시글과 댓글은 Supabase에 저장돼요.</div><button class="danger" data-a="wipe">글·댓글 모두 삭제</button></div><div class="mybox"><h3>서비스 안내</h3><div class="pk-sel">스텔라통신서비스는 팬이 만드는 비공식 팬 커뮤니티 프로토타입이에요.</div></div>';
+  const fc=$('font-choice');if(fc)fc.value=fontPref();
  }else if(S.page==='sched'){
   v.innerHTML='<div class="head"><h2>방송 일정</h2><p>전 멤버의 예정된 방송</p></div>'+list(posts.filter(p=>p.type==='sched'),'방송 일정은 준비 중이에요.');
  }else{
@@ -447,6 +450,9 @@ document.addEventListener('click',e=>{
  else if(a==='reply'){const k=d.id+':'+d.c;REPLY=REPLY===k?'':k;OPEN.add(+d.id);renderView();if(REPLY){const i=$('cr-'+d.id+'-'+d.c);if(i)i.focus()}}
  else if(a==='crsend')crSend(+d.id,+d.c);
  else if(a==='cdel'){if(confirm('이 댓글을 삭제할까요?'))delComment(+d.id,+d.c)}
+ else if(a==='authlogin')authAction('login');
+ else if(a==='authsignup')authAction('signup');
+ else if(a==='authlogout')authAction('logout');
  else if(a==='theme'){setTheme(d.v);renderView()}
  else if(a==='ntestc'||a==='ntestr')simOther(a==='ntestr');
  else if(a==='del'){if(confirm('이 글을 삭제할까요?')){const id=+d.id,p=posts.find(x=>x.id===id);if(!p||p._authorId!==window.StellaLinkBackend.userId()){toast('본인이 작성한 글만 삭제할 수 있어요.');return}window.StellaLinkBackend.deletePost(id).then(async ok=>{if(!ok){toast('게시글 삭제에 실패했어요.');return}posts=posts.filter(x=>x.id!==id);OPEN.delete(id);if(bms.delete(id))saveBm();renderView();toast('게시글을 삭제했어요.')})}}
@@ -615,6 +621,24 @@ function submit(){
  toast('글을 게시했어요.');
 }
 $('m-home').innerHTML='<img src="'+LOGO.home+'" alt="">';$('fav').href=LOGO.home;
+const FONTK='stellalink.logoFont';
+function fontPref(){try{return localStorage.getItem(FONTK)||'system'}catch(e){return 'system'}}
+function setFont(v){
+ const fonts={system:'-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',space:'"Space Grotesk",sans-serif',montserrat:'Montserrat,sans-serif',orbitron:'Orbitron,sans-serif'};
+ document.documentElement.style.setProperty('--logo-font',fonts[v]||fonts.system);
+ try{localStorage.setItem(FONTK,v)}catch(e){}
+}
+window.StellaLinkSetFont=setFont;setFont(fontPref());
+async function authAction(mode){
+ const err=$('auth-err'),email=($('auth-email')&&$('auth-email').value||'').trim(),password=$('auth-password')&&$('auth-password').value||'';
+ if(err)err.textContent='';
+ if(mode!=='logout'&&(!email||!/^\\S+@\\S+\\.\\S+$/.test(email))){if(err)err.textContent='올바른 이메일 주소를 입력해 주세요.';return}
+ if(mode!=='logout'&&password.length<8){if(err)err.textContent='비밀번호는 8자 이상 입력해 주세요.';return}
+ const b=window.StellaLinkBackend;if(!b){if(err)err.textContent='서버 연결을 준비하고 있어요.';return}
+ const r=mode==='login'?await b.signIn(email,password):mode==='signup'?await b.signUp(email,password):await b.signOut();
+ if(err)err.textContent=r.message|| (r.ok?'완료했어요.':'요청을 처리하지 못했어요.');
+ if(r.ok){if(mode==='login'||mode==='logout')await b.load();renderView()}
+}
 function themePref(){try{return localStorage.getItem('stellalink.theme')||'auto'}catch(e){return 'auto'}}
 function applyTheme(){const t=themePref(),mq=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches,d=t==='dark'||(t==='auto'&&mq);document.documentElement.setAttribute('data-theme',d?'dark':'light');const m=$('tc');if(m)m.content=d?'#141519':'#ffffff'}
 function setTheme(v){try{localStorage.setItem('stellalink.theme',v)}catch(e){}applyTheme()}
@@ -656,6 +680,7 @@ scanNotifs();render();setTopH();
  let sbUser=null,sbReady=false,sbLoaded=false,sbSyncing=false,lastLoad=0;
  const fail=(label,e)=>{console.warn('[StellaLink]',label,e&&e.message||e);return false};
  async function sbAuth(){
+  if(sbReady&&sbUser)return true;
   try{
    const cur=await SB.auth.getUser();
    if(cur.data&&cur.data.user)sbUser=cur.data.user;
@@ -715,10 +740,10 @@ scanNotifs();render();setTopH();
   const r=await SB.from('post_comments').insert({post_id:p._sbid,author_id:sbUser.id,parent_id:parentId||null,reply_to_id:replyToId||null,content:String(content).trim()});
   return r.error?fail('댓글 저장 실패',r.error):true;
  }
- async function toggleLike(postId,commentId){
+ async function toggleLike(postId,commentId,commentDbId){
   if(!(await sbAuth()))return false;const p=posts.find(x=>x.id===Number(postId));if(!p||!p._sbid)return false;
   if(commentId){
-   const c=(p.cm||[]).find(x=>x.id===Number(commentId));if(!c||!c._dbid)return false;
+   const c=(p.cm||[]).find(x=>(commentDbId&&String(x._dbid)===String(commentDbId))||x.id===Number(commentId));if(!c||!c._dbid)return false;
    const q=await SB.from('comment_likes').select('comment_id').eq('comment_id',c._dbid).eq('user_id',sbUser.id).maybeSingle();if(q.error)return fail('댓글 좋아요 조회 실패',q.error);
    const r=q.data?await SB.from('comment_likes').delete().eq('comment_id',c._dbid).eq('user_id',sbUser.id):await SB.from('comment_likes').insert({comment_id:c._dbid,user_id:sbUser.id});
    return r.error?fail('댓글 좋아요 변경 실패',r.error):true;
@@ -739,6 +764,21 @@ scanNotifs();render();setTopH();
   if(r.error)return {ok:false,message:r.error.code==='23505'?'이미 사용 중인 닉네임이에요.':'닉네임 저장에 실패했어요.'};
   return {ok:true};
  }
+ async function signIn(email,password){
+  try{const r=await SB.auth.signInWithPassword({email:String(email).trim(),password});if(r.error)throw r.error;sbUser=r.data.user;sbReady=false;if(!(await sbAuth()))return {ok:false,message:'로그인 후 프로필을 불러오지 못했어요.'};return {ok:true,message:'로그인했어요.'}}
+  catch(e){return {ok:false,message:e.message||'로그인에 실패했어요.'}}
+ }
+ async function signUp(email,password){
+  try{const r=await SB.auth.signUp({email:String(email).trim(),password});if(r.error)throw r.error;
+   if(r.data.session&&r.data.user){sbUser=r.data.user;sbReady=false;if(!(await sbAuth()))return {ok:false,message:'회원가입은 됐지만 프로필 준비에 실패했어요.'};return {ok:true,message:'회원가입 및 로그인이 완료됐어요.'}}
+   return {ok:true,message:'인증 메일을 보냈어요. 이메일 인증을 완료한 뒤 로그인해 주세요.'};
+  }catch(e){return {ok:false,message:e.message||'회원가입에 실패했어요.'}}
+ }
+ async function signOut(){
+  try{const r=await SB.auth.signOut();if(r.error)throw r.error;sbUser=null;sbReady=false;await sbAuth();return {ok:true,message:'로그아웃했어요. 현재는 익명으로 이용 중이에요.'}}
+  catch(e){return {ok:false,message:e.message||'로그아웃에 실패했어요.'}}
+ }
+ function accountInfo(){return {email:sbUser&&sbUser.email||'',anonymous:!sbUser||!!sbUser.is_anonymous}}
  async function deleteComment(postId,commentId){
   if(!(await sbAuth()))return false;const p=posts.find(x=>x.id===Number(postId)),c=p&&(p.cm||[]).find(x=>x.id===Number(commentId));
   if(!c||c._authorId!==sbUser.id||!c._dbid)return false;
@@ -751,7 +791,7 @@ scanNotifs();render();setTopH();
  }
  const oldSave=window.save;
  window.save=function(quiet){const ok=oldSave(quiet);if(ok&&sbReady&&sbLoaded)sbSync();return ok};
- window.StellaLinkBackend={load:sbLoad,auth:sbAuth,sync:sbSync,addComment,toggleLike,updateProfile,deleteComment,deletePost,userId:()=>sbUser&&sbUser.id};
+ window.StellaLinkBackend={load:sbLoad,auth:sbAuth,sync:sbSync,addComment,toggleLike,updateProfile,deleteComment,deletePost,signIn,signUp,signOut,accountInfo,userId:()=>sbUser&&sbUser.id};
  window.addEventListener('load',()=>setTimeout(sbLoad,350));
  window.addEventListener('online',()=>{if(sbReady)sbLoad()});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastLoad>30000)sbLoad()});
