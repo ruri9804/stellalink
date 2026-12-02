@@ -278,7 +278,7 @@ function normPosts(arr){let posts=(Array.isArray(arr)?arr:[]).filter(p=>p&&typeo
  p.m=typeof p.m==='string'?p.m:'';
  p.likes=Number.isFinite(+p.likes)?+p.likes:0;
  p.views=Math.max(0,Math.floor(+p.views||0));
- p.cm=Array.isArray(p.cm)?p.cm.filter(c=>c&&typeof c==='object').map(c=>({id:+c.id>0?+c.id:0,pid:+c.pid>0?+c.pid:0,reTo:+c.reTo>0?+c.reTo:0,del:!!c.del,likes:Math.max(0,+c.likes||0),by:String(c.by||'익명'),text:String(c.text||''),time:String(c.time||'')})):[];
+ p.cm=Array.isArray(p.cm)?p.cm.filter(c=>c&&typeof c==='object').map(c=>({...c,id:+c.id>0?+c.id:0,pid:+c.pid>0?+c.pid:0,reTo:+c.reTo>0?+c.reTo:0,del:!!c.del,likes:Math.max(0,+c.likes||0),by:String(c.by||'익명'),text:String(c.text||''),time:String(c.time||'')})):[];
  {const seen=new Set();let mx=p.cm.reduce((a,c)=>Math.max(a,c.id),0);p.cm.forEach(c=>{if(!c.id||seen.has(c.id))c.id=++mx;seen.add(c.id)})}
  ['title','text','by','time','date','dow','hm'].forEach(k=>{p[k]=p[k]==null?'':String(p[k])});
  return p;
@@ -291,7 +291,15 @@ const OPEN=new Set();
 const LK='stellalink.liked';let liked=new Set();let REPLY='';
 try{const a=JSON.parse(localStorage.getItem(LK)||'[]');if(Array.isArray(a))liked=new Set(a.map(String))}catch(e){}
 function saveL(){try{localStorage.setItem(LK,JSON.stringify([...liked]))}catch(e){toast(SAVE_FAIL)}}
-function toggleLike(key,obj){if(liked.has(key)){liked.delete(key);obj.likes=Math.max(0,(obj.likes||0)-1)}else{liked.add(key);obj.likes=(obj.likes||0)+1}saveL();save()}
+function toggleLike(key,obj){
+ const isComment=String(key).startsWith('c'),parts=String(key).split('.');
+ const postId=isComment?Number(parts[0].slice(1)):Number(String(key).slice(1)),commentId=isComment?Number(parts[1]):0;
+ if(!window.StellaLinkBackend){toast('서버 연결을 준비하는 중이에요.');return}
+ window.StellaLinkBackend.toggleLike(postId,commentId).then(async ok=>{
+  if(!ok){toast('좋아요 저장에 실패했어요. 잠시 후 다시 시도해 주세요.');return}
+  await window.StellaLinkBackend.load();
+ });
+}
 const BMK='stellalink.bm';let bms=new Set();
 try{const a=JSON.parse(localStorage.getItem(BMK)||'[]');if(Array.isArray(a))bms=new Set(a.map(Number))}catch(e){}
 function saveBm(){try{localStorage.setItem(BMK,JSON.stringify([...bms]))}catch(e){toast(SAVE_FAIL)}}
@@ -314,7 +322,7 @@ function cmHtml(p,c,isReply,par){
  const pre=isReply&&par?'<b class="atn">@'+esc(par.by)+'</b> ':'';
  const ava=(c.by===nick()&&IMGC.avatar)?'<span class="av sm img"><img src="'+IMGC.avatar+'" alt=""></span>':av(c.by,'sm');
  const rb=REPLY===rk?'<div class="cmw"><input id="cr-'+p.id+'-'+c.id+'" maxlength="300" placeholder="'+esc(c.by)+'님에게 답글"><button class="primary" data-a="crsend" data-id="'+p.id+'" data-c="'+c.id+'">등록</button></div>':'';
- const del=c.by===nick()?'<button class="dangerx" data-a="cdel" data-id="'+p.id+'" data-c="'+c.id+'">삭제</button>':'';
+ const del=c._authorId&&window.StellaLinkBackend&&c._authorId===window.StellaLinkBackend.userId()?'<button class="dangerx" data-a="cdel" data-id="'+p.id+'" data-c="'+c.id+'">삭제</button>':'';
  return '<div class="'+cls+'">'+arrow+ava+'<div class="cmb"><b>'+esc(c.by)+'</b>'+(isReply?'<span class="rtag">답글</span>':'')+' <span>'+esc(c.time)+'</span><div>'+pre+esc(c.text)+'</div><div class="cma"><button class="'+(on?'on':'')+'" data-a="clike" data-id="'+p.id+'" data-c="'+c.id+'" aria-pressed="'+on+'" aria-label="댓글 좋아요">'+(on?'♥':'♡')+' '+(c.likes||0)+'</button><button data-a="reply" data-id="'+p.id+'" data-c="'+c.id+'">답글</button>'+del+'</div>'+rb+'</div></div>';
 }
 function thread(p){
@@ -347,7 +355,7 @@ function card(p){
  const who=p.type==='cafe'?p.m:p.by;
  if(p.type==='sched')return '<article class="card"><div class="when">'+esc(p.date)+'<small>'+esc(p.dow+' '+p.hm)+'</small></div><div class="cb"><div class="ttl">'+esc(p.title)+'</div><div class="meta"><span class="tag">'+esc(p.m)+'</span></div></div></article>';
  const body=(p.img?'<img class="pimg" src="'+p.img+'" alt="">':'')+(p.link?'<a class="plink" href="'+esc(p.link)+'" target="_blank" rel="noopener noreferrer">▶ 링크 열기 ↗</a>':'');
- const act=p.src?'<button data-a="ext">네이버 카페 원문 보기 ↗</button>':'<button class="lk'+(liked.has('p'+p.id)?' on':'')+'" data-a="like" data-id="'+p.id+'" aria-pressed="'+liked.has('p'+p.id)+'" aria-label="좋아요">'+(liked.has('p'+p.id)?'♥':'♡')+' '+(p.likes||0)+'</button><button data-a="cm" data-id="'+p.id+'">댓글 '+((p.cm||[]).filter(c=>!c.del).length)+'</button><button class="bmk'+(bms.has(p.id)?' on':'')+'" data-a="bm" data-id="'+p.id+'" aria-pressed="'+bms.has(p.id)+'">'+(bms.has(p.id)?'★':'☆')+' 북마크</button>'+(p.by===nick()?'<button data-a="del" data-id="'+p.id+'">삭제</button>':'');
+ const act=p.src?'<button data-a="ext">네이버 카페 원문 보기 ↗</button>':'<button class="lk'+(liked.has('p'+p.id)?' on':'')+'" data-a="like" data-id="'+p.id+'" aria-pressed="'+liked.has('p'+p.id)+'" aria-label="좋아요">'+(liked.has('p'+p.id)?'♥':'♡')+' '+(p.likes||0)+'</button><button data-a="cm" data-id="'+p.id+'">댓글 '+((p.cm||[]).filter(c=>!c.del).length)+'</button><button class="bmk'+(bms.has(p.id)?' on':'')+'" data-a="bm" data-id="'+p.id+'" aria-pressed="'+bms.has(p.id)+'">'+(bms.has(p.id)?'★':'☆')+' 북마크</button>'+(p._authorId&&window.StellaLinkBackend&&p._authorId===window.StellaLinkBackend.userId()?'<button data-a="del" data-id="'+p.id+'">삭제</button>':'');
  return '<article class="card" data-pid="'+p.id+'">'+((p.type!=='cafe'&&who===nick()&&IMGC.avatar)?'<span class="av img"><img src="'+IMGC.avatar+'" alt=""></span>':av(who,''))+'<div class="cb"><div class="meta"><b>'+esc(who)+'</b><span>'+esc(p.time)+'</span><span class="vw">조회 '+(p.views||0)+'</span><span class="tag">'+esc((TABS.find(t=>t[0]===p.type)||['','기타'])[1])+'</span>'+(S.mem?'':'<span class="tag">'+esc(p.m)+'</span>')+'</div><div class="ttl">'+esc(p.title)+'</div><div class="txt">'+esc(p.text)+'</div>'+body+'<div class="acts">'+act+'</div>'+thread(p)+'</div></article>';
 }
 function list(arr,empty){
@@ -441,7 +449,7 @@ document.addEventListener('click',e=>{
  else if(a==='cdel'){if(confirm('이 댓글을 삭제할까요?'))delComment(+d.id,+d.c)}
  else if(a==='theme'){setTheme(d.v);renderView()}
  else if(a==='ntestc'||a==='ntestr')simOther(a==='ntestr');
- else if(a==='del'){if(confirm('이 글을 삭제할까요?')){const id=+d.id;posts=posts.filter(x=>x.id!==id);OPEN.delete(id);if(bms.delete(id))saveBm();['p'+id].forEach(k=>liked.delete(k));[...liked].forEach(k=>{if(k.startsWith('c'+id+'.'))liked.delete(k)});saveL();save();renderView()}}
+ else if(a==='del'){if(confirm('이 글을 삭제할까요?')){const id=+d.id,p=posts.find(x=>x.id===id);if(!p||p._authorId!==window.StellaLinkBackend.userId()){toast('본인이 작성한 글만 삭제할 수 있어요.');return}window.StellaLinkBackend.deletePost(id).then(async ok=>{if(!ok){toast('게시글 삭제에 실패했어요.');return}posts=posts.filter(x=>x.id!==id);OPEN.delete(id);if(bms.delete(id))saveBm();renderView();toast('게시글을 삭제했어요.')})}}
  else if(a==='bm'){const id=+d.id;if(bms.has(id)){bms.delete(id);toast('북마크를 해제했어요.')}else{bms.add(id);toast('북마크에 저장했어요.')}saveBm();renderView()}
  else if(a==='ext')alert('네이버 카페 원문 연결은 다음 단계에서 붙입니다.');
  else if(a==='compose')openC();
@@ -498,6 +506,8 @@ async function savePE(){
  const n=$('pe-nick').value.trim();
  if(!n){peErr('닉네임을 입력해 주세요.');$('pe-nick').focus();return}
  const old=nick();let warn='';
+ const profile=await window.StellaLinkBackend.updateProfile(n);
+ if(!profile.ok){peErr(profile.message||'닉네임을 저장하지 못했어요.');return}
  setNick(n);
  for(const k of ['avatar','banner']){
   if(peD[k]===IMGC[k])continue;
@@ -531,19 +541,20 @@ function openC(){
  typ=(S.page==='mem'||S.page==='all')&&['review','art','community'].includes(S.tab)?S.tab:'review';
  setBy();ferr('');renderPick();renderSeg();$('mask').style.display='grid';
 }
-function cmSend(id){
+async function cmSend(id){
  const inp=$('ci-'+id),text=inp?inp.value.trim():'',p=posts.find(x=>x.id===id);
  if(!text||!p)return;
- inp.value='';(p.cm=p.cm||[]).push({id:p.cm.reduce((a,c)=>Math.max(a,c.id||0),0)+1,pid:0,del:false,likes:0,by:nick(),text,time:fmt()});save();scanNotifs();renderView();
+ const ok=await window.StellaLinkBackend.addComment(id,text,0,null);
+ if(!ok){toast('댓글 저장에 실패했어요. 잠시 후 다시 시도해 주세요.');return}
+ inp.value='';await window.StellaLinkBackend.load();OPEN.add(id);scanNotifs();renderView();
  const ni=$('ci-'+id);if(ni)ni.focus();
 }
-function delComment(pid,cid){
- const p=posts.find(x=>x.id===pid);if(!p)return;
- const c=(p.cm||[]).find(x=>x.id===cid);if(!c||c.by!==nick())return;
- if(!c.pid&&p.cm.some(x=>x.pid===cid)){c.del=true;c.text=''}
- else p.cm=p.cm.filter(x=>x.id!==cid);
- let ch=true;while(ch){ch=false;p.cm=p.cm.filter(x=>{if(x.del&&!p.cm.some(y=>y.pid===x.id)){ch=true;return false}return true})}
- liked.delete('c'+pid+'.'+cid);saveL();save();OPEN.add(pid);renderView();toast('댓글을 삭제했어요.');
+async function delComment(pid,cid){
+ const p=posts.find(x=>x.id===pid),c=p&&(p.cm||[]).find(x=>x.id===cid);
+ if(!p||!c||c._authorId!==window.StellaLinkBackend.userId()){toast('본인이 작성한 댓글만 삭제할 수 있어요.');return}
+ const ok=await window.StellaLinkBackend.deleteComment(pid,cid);
+ if(!ok){toast('댓글 삭제에 실패했어요.');return}
+ await window.StellaLinkBackend.load();OPEN.add(pid);renderView();toast('댓글을 삭제했어요.');
 }
 const SK='stellalink.seenc';let seen=null;
 try{const a=JSON.parse(localStorage.getItem(SK)||'null');if(Array.isArray(a))seen=new Set(a)}catch(e){}
@@ -567,14 +578,13 @@ function simOther(reply){
  p.cm.push({id:p.cm.reduce((a,c)=>Math.max(a,c.id||0),0)+1,pid:top,reTo:par&&par.pid?par.id:0,del:false,likes:0,by:W,text:reply?'테스트 답글이에요.':'테스트 댓글이에요.',time:fmt()});
  save();scanNotifs();renderView();toast('테스트 알림이 도착했어요. 알림 탭을 확인해 보세요.');
 }
-function crSend(pid,cid){
+async function crSend(pid,cid){
  const inp=$('cr-'+pid+'-'+cid),text=inp?inp.value.trim():'',p=posts.find(x=>x.id===pid),par=p&&(p.cm||[]).find(x=>x.id===cid);
  if(!text||!par)return;
  const top=par.pid&&p.cm.some(x=>x.id===par.pid)?par.pid:par.id;
- inp.value='';
- p.cm.push({id:p.cm.reduce((a,c)=>Math.max(a,c.id||0),0)+1,pid:top,reTo:par.pid?par.id:0,del:false,likes:0,by:nick(),text,time:fmt()});
- save();REPLY='';
- scanNotifs();renderView();
+ const ok=await window.StellaLinkBackend.addComment(pid,text,top,par._dbid||par.id);
+ if(!ok){toast('답글 저장에 실패했어요. 잠시 후 다시 시도해 주세요.');return}
+ inp.value='';REPLY='';await window.StellaLinkBackend.load();OPEN.add(pid);scanNotifs();renderView();
 }
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter'||e.isComposing||e.keyCode===229||!e.target)return;
@@ -639,116 +649,112 @@ window.addEventListener('resize',setTopH);
 scanNotifs();render();setTopH();
 </script>
 
-<!-- StellaLink Supabase 게시글 백엔드 -->
+<!-- StellaLink Supabase backend v2: preserve authors; shared comments and likes -->
 <script>
 (function(){
-  const SB=supabaseClient;
-  let sbUser=null, sbReady=false, sbSyncing=false;
-  let sbKnownIds=new Set();
-  const SBLOCAL='stellalink.supabase.posts.v1';
-  async function sbAuth(){
-    try{
-      const cur=await SB.auth.getUser();
-      if(cur.data&&cur.data.user) sbUser=cur.data.user;
-      else {
-        const r=await SB.auth.signInAnonymously();
-        if(r.error) throw r.error;
-        sbUser=r.data.user;
-      }
-      if(!sbUser) throw new Error('로그인 사용자 정보를 확인할 수 없습니다.');
-      // 신규 익명 사용자도 게시글 작성 전에 profiles 행이 존재하도록 보장
-      const profile=await SB.from('profiles').upsert(
-        {id:sbUser.id,nickname:'익명'},
-        {onConflict:'id',ignoreDuplicates:true}
-      );
-      if(profile.error) throw profile.error;
-      sbReady=true;
-      return true;
-    }catch(e){
-      sbReady=false;
-      console.warn('[StellaLink] Supabase 로그인/프로필 준비 실패:',e.message||e);
-      return false;
-    }
+ const SB=supabaseClient;
+ let sbUser=null,sbReady=false,sbLoaded=false,sbSyncing=false,lastLoad=0;
+ const fail=(label,e)=>{console.warn('[StellaLink]',label,e&&e.message||e);return false};
+ async function sbAuth(){
+  try{
+   const cur=await SB.auth.getUser();
+   if(cur.data&&cur.data.user)sbUser=cur.data.user;
+   else{const r=await SB.auth.signInAnonymously();if(r.error)throw r.error;sbUser=r.data.user}
+   if(!sbUser)throw new Error('로그인 사용자 정보를 확인할 수 없습니다.');
+   const up=await SB.from('profiles').upsert({id:sbUser.id,nickname:'익명'},{onConflict:'id',ignoreDuplicates:true});
+   if(up.error)throw up.error;
+   const me=await SB.from('profiles').select('nickname').eq('id',sbUser.id).maybeSingle();
+   if(me.error)throw me.error;
+   if(me.data&&me.data.nickname)setNick(me.data.nickname);
+   sbReady=true;return true;
+  }catch(e){sbReady=false;return fail('로그인/프로필 준비 실패',e)}
+ }
+ function postRow(p){return {generation:gOf(p.m)||p.k||null,member:p.m||null,type:p.type||'community',title:p.title||'',content:p.text||'',image_url:p.img||null,link_url:p.link||null,likes_count:0,views_count:Number(p.views||0)}}
+ async function sbLoad(){
+  if(!(await sbAuth()))return false;
+  try{
+   const q=await SB.from('posts').select('*').order('created_at',{ascending:false});if(q.error)throw q.error;
+   const rows=q.data||[],ids=rows.map(x=>x.id),authors=[...new Set(rows.map(x=>x.author_id).filter(Boolean))];let names={};
+   if(authors.length){const r=await SB.from('profiles').select('id,nickname').in('id',authors);if(r.error)throw r.error;(r.data||[]).forEach(x=>names[x.id]=x.nickname||'익명')}
+   let comments=[],postLikes=[],commentLikes=[];
+   if(ids.length){
+    const [c,l]=await Promise.all([
+     SB.from('post_comments').select('*').in('post_id',ids).order('created_at',{ascending:true}),
+     SB.from('post_likes').select('post_id,user_id').in('post_id',ids)
+    ]);
+    if(c.error)throw c.error;if(l.error)throw l.error;comments=c.data||[];postLikes=l.data||[];
+    if(comments.length){const z=await SB.from('comment_likes').select('comment_id,user_id').in('comment_id',comments.map(x=>x.id));if(z.error)throw z.error;commentLikes=z.data||[]}
+   }
+   const missing=[...new Set(comments.map(x=>x.author_id).filter(x=>x&&!names[x]))];
+   if(missing.length){const r=await SB.from('profiles').select('id,nickname').in('id',missing);if(r.error)throw r.error;(r.data||[]).forEach(x=>names[x.id]=x.nickname||'익명')}
+   const postCounts={},commentCounts={},myLikes=new Set(),cmByPost={};
+   postLikes.forEach(x=>{postCounts[x.post_id]=(postCounts[x.post_id]||0)+1;if(x.user_id===sbUser.id)myLikes.add('p'+x.post_id)});
+   commentLikes.forEach(x=>{commentCounts[x.comment_id]=(commentCounts[x.comment_id]||0)+1;if(x.user_id===sbUser.id){const c=comments.find(v=>v.id===x.comment_id);if(c)myLikes.add('c'+c.post_id+'.'+c.id)}});
+   comments.forEach(c=>{(cmByPost[c.post_id]||(cmByPost[c.post_id]=[])).push({id:Number(c.id),_dbid:c.id,_authorId:c.author_id,pid:c.parent_id?Number(c.parent_id):0,reTo:c.reply_to_id?Number(c.reply_to_id):0,del:false,likes:commentCounts[c.id]||0,by:names[c.author_id]||'익명',text:c.content||'',time:c.created_at?new Date(c.created_at).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):fmt()})});
+   posts=normPosts(rows.map(r=>({id:Number(r.id),_sbid:r.id,_authorId:r.author_id,k:r.generation||gOf(r.member)||'',m:r.member||'',type:r.type||'community',by:names[r.author_id]||'익명',time:r.created_at?new Date(r.created_at).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):fmt(),likes:postCounts[r.id]||0,views:Number(r.views_count||0),cm:cmByPost[r.id]||[],title:r.title||'',text:r.content||'',img:r.image_url||'',link:r.link_url||''})));
+   nid=posts.reduce((a,p)=>Math.max(a,p.id),0)+1;liked.clear();myLikes.forEach(x=>liked.add(x));saveL();
+   try{localStorage.setItem(KEY,JSON.stringify(posts))}catch(e){}
+   sbLoaded=true;lastLoad=Date.now();render();return true;
+  }catch(e){return fail('서버 데이터 불러오기 실패',e)}
+ }
+ async function sbSync(){
+  if(!sbReady||!sbLoaded||sbSyncing)return false;sbSyncing=true;
+  try{
+   // Never update or delete rows just because they are present/absent in this browser.
+   // Only new posts are inserted; existing author_id values are never rewritten.
+   for(const p of posts.filter(x=>x.type!=='sched'&&!x._sbSkip&&!x._sbid)){
+    const row=postRow(p);row.author_id=sbUser.id;
+    const r=await SB.from('posts').insert(row).select('*').single();if(r.error)return fail('새 게시글 저장 실패',r.error);
+    p._sbid=r.data.id;p.id=Number(r.data.id);p._authorId=sbUser.id;
+   }
+   return true;
+  }finally{sbSyncing=false}
+ }
+ async function addComment(postId,content,parentId,replyToId){
+  if(!(await sbAuth()))return false;const p=posts.find(x=>x.id===Number(postId));if(!p||!p._sbid)return false;
+  const r=await SB.from('post_comments').insert({post_id:p._sbid,author_id:sbUser.id,parent_id:parentId||null,reply_to_id:replyToId||null,content:String(content).trim()});
+  return r.error?fail('댓글 저장 실패',r.error):true;
+ }
+ async function toggleLike(postId,commentId){
+  if(!(await sbAuth()))return false;const p=posts.find(x=>x.id===Number(postId));if(!p||!p._sbid)return false;
+  if(commentId){
+   const c=(p.cm||[]).find(x=>x.id===Number(commentId));if(!c||!c._dbid)return false;
+   const q=await SB.from('comment_likes').select('comment_id').eq('comment_id',c._dbid).eq('user_id',sbUser.id).maybeSingle();if(q.error)return fail('댓글 좋아요 조회 실패',q.error);
+   const r=q.data?await SB.from('comment_likes').delete().eq('comment_id',c._dbid).eq('user_id',sbUser.id):await SB.from('comment_likes').insert({comment_id:c._dbid,user_id:sbUser.id});
+   return r.error?fail('댓글 좋아요 변경 실패',r.error):true;
   }
-  function toDb(p){
-    const row={
-      author_id:sbUser?sbUser.id:null,
-      generation:gOf(p.m)||p.k||null,
-      member:p.m||null,
-      type:p.type||'community',
-      title:p.title||'',
-      content:p.text||'',
-      image_url:p.img||null,
-      link_url:p.link||null,
-      likes_count:Number(p.likes||0),
-      views_count:Number(p.views||0)
-    };
-    if(p._sbid) row.id=p._sbid;
-    return row;
-  }
-  function fromDb(r){
-    return {id:Number(r.id),_sbid:r.id,k:r.generation||gOf(r.member)||'',m:r.member||'',type:r.type||'community',by:'익명',time:r.created_at?new Date(r.created_at).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):fmt(),likes:Number(r.likes_count||0),views:Number(r.views_count||0),cm:[],title:r.title||'',text:r.content||'',img:r.image_url||'',link:r.link_url||''};
-  }
-  async function sbLoad(){
-    if(!(await sbAuth())) return false;
-    const r=await SB.from('posts').select('*').order('created_at',{ascending:false});
-    if(r.error){console.warn('[StellaLink] posts 불러오기 실패:',r.error.message);return false}
-    // Supabase가 게시글의 유일한 기준이다. 로컬 캐시를 DB로 역수입하지 않는다.
-    // DB가 비어 있으면 화면도 빈 목록으로 교체하여 삭제된 옛 글의 부활을 방지한다.
-    sbKnownIds=new Set((r.data||[]).map(x=>x.id));
-    posts=normPosts((r.data||[]).map(fromDb));
-    nid=posts.reduce((a,p)=>Math.max(a,p.id),0)+1;
-    try{localStorage.setItem('stellalink.posts.v1',JSON.stringify(posts));}
-    catch(e){console.warn('[StellaLink] 로컬 캐시 갱신 실패:',e.message||e)}
-    render();
-    return true;
-  }
-  async function sbInsert(p){
-    if(!sbUser||p._sbid)return true;
-    const r=await SB.from('posts').insert(toDb(p)).select('*').single();
-    if(r.error){console.warn('[StellaLink] 게시글 저장 실패:',r.error.message);return false}
-    p._sbid=r.data.id; p.id=Number(r.data.id); sbKnownIds.add(r.data.id); return true;
-  }
-  async function sbUpdate(p){
-    if(!sbUser)return false;
-    if(!p._sbid)return sbInsert(p);
-    const r=await SB.from('posts').update(toDb(p)).eq('id',p._sbid);
-    if(r.error)console.warn('[StellaLink] 게시글 수정 실패:',r.error.message);
-    return !r.error;
-  }
-  let sbSyncPending=false;
-  async function sbSync(){
-    if(!sbReady)return;
-    if(sbSyncing){sbSyncPending=true;return}
-    sbSyncing=true;
-    try{
-      do{
-        sbSyncPending=false;
-        const current=new Set();
-        for(const p of posts){
-          if(!p.type||p.type==='sched'||p._sbSkip) continue;
-          if(p._sbid) current.add(p._sbid);
-          const ok=p._sbid?await sbUpdate(p):await sbInsert(p);
-          if(!ok) console.warn('[StellaLink] 게시글 동기화가 완료되지 않았습니다:',p.title||p.id);
-          if(p._sbid) current.add(p._sbid);
-        }
-        const gone=[...sbKnownIds].filter(id=>!current.has(id));
-        if(gone.length){
-          const r=await SB.from('posts').delete().in('id',gone);
-          if(r.error) console.warn('[StellaLink] 게시글 삭제 동기화 실패:',r.error.message);
-          else gone.forEach(id=>sbKnownIds.delete(id));
-        }
-      }while(sbSyncPending);
-    }finally{sbSyncing=false}
-  }
-  const oldSave=window.save;
-  window.save=function(quiet){
-    const ok=oldSave(quiet);
-    if(ok && sbReady) sbSync();
-    return ok;
-  };
-  window.StellaLinkBackend={load:sbLoad,auth:sbAuth,sync:sbSync};
-  window.addEventListener('load',()=>setTimeout(sbLoad,250));
+  const q=await SB.from('post_likes').select('post_id').eq('post_id',p._sbid).eq('user_id',sbUser.id).maybeSingle();if(q.error)return fail('좋아요 조회 실패',q.error);
+  const r=q.data?await SB.from('post_likes').delete().eq('post_id',p._sbid).eq('user_id',sbUser.id):await SB.from('post_likes').insert({post_id:p._sbid,user_id:sbUser.id});
+  return r.error?fail('좋아요 변경 실패',r.error):true;
+ }
+ async function updateProfile(nickname){
+  if(!(await sbAuth()))return {ok:false,message:'서버 연결에 실패했어요.'};
+  const n=String(nickname||'').trim();
+  if(n.length<2||n.length>20)return {ok:false,message:'닉네임은 2~20자로 입력해 주세요.'};
+  if(!/^[가-힣a-zA-Z0-9_]+$/.test(n))return {ok:false,message:'한글, 영문, 숫자, 밑줄만 사용할 수 있어요.'};
+  const check=await SB.from('profiles').select('id').ilike('nickname',n).neq('id',sbUser.id).limit(1);
+  if(check.error)return {ok:false,message:'닉네임 중복 확인에 실패했어요. 잠시 후 다시 시도해 주세요.'};
+  if(check.data&&check.data.length)return {ok:false,message:'이미 사용 중인 닉네임이에요.'};
+  const r=await SB.from('profiles').update({nickname:n,updated_at:new Date().toISOString()}).eq('id',sbUser.id);
+  if(r.error)return {ok:false,message:r.error.code==='23505'?'이미 사용 중인 닉네임이에요.':'닉네임 저장에 실패했어요.'};
+  return {ok:true};
+ }
+ async function deleteComment(postId,commentId){
+  if(!(await sbAuth()))return false;const p=posts.find(x=>x.id===Number(postId)),c=p&&(p.cm||[]).find(x=>x.id===Number(commentId));
+  if(!c||c._authorId!==sbUser.id||!c._dbid)return false;
+  const r=await SB.from('post_comments').delete().eq('id',c._dbid).eq('author_id',sbUser.id);return r.error?fail('댓글 삭제 실패',r.error):true;
+ }
+ async function deletePost(postId){
+  if(!(await sbAuth()))return false;const p=posts.find(x=>x.id===Number(postId));
+  if(!p||p._authorId!==sbUser.id||!p._sbid)return false;
+  const r=await SB.from('posts').delete().eq('id',p._sbid).eq('author_id',sbUser.id);return r.error?fail('게시글 삭제 실패',r.error):true;
+ }
+ const oldSave=window.save;
+ window.save=function(quiet){const ok=oldSave(quiet);if(ok&&sbReady&&sbLoaded)sbSync();return ok};
+ window.StellaLinkBackend={load:sbLoad,auth:sbAuth,sync:sbSync,addComment,toggleLike,updateProfile,deleteComment,deletePost,userId:()=>sbUser&&sbUser.id};
+ window.addEventListener('load',()=>setTimeout(sbLoad,350));
+ window.addEventListener('online',()=>{if(sbReady)sbLoad()});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastLoad>30000)sbLoad()});
 })();
 </script>
 </body>
